@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-secops
+  namespace: simulations
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mock-secops
+  template:
+    metadata:
+      labels:
+        app: mock-secops
+    spec:
+      containers:
+        - name: mock-secops
+          image: local/mock-secops:latest
+          imagePullPolicy: Never
+          env:
+            - name: MOCK_PORT
+              value: "8080"
+            - name: V1_API_TOKEN
+              value: "v1-mock-token-de-teste"
+            - name: XSIAM_API_KEY
+              value: "xsiam-mock-key-de-teste"
+            - name: XSIAM_API_KEY_ID
+              value: "1"
+          ports:
+            - containerPort: 8080
+              name: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-secops
+  namespace: simulations
+spec:
+  selector:
+    app: mock-secops
+  ports:
+    - port: 8080
+      targetPort: 8080
+      name: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-coleta-secops
+  namespace: applications
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-coleta-secops
+  template:
+    metadata:
+      labels:
+        app: api-coleta-secops
+    spec:
+      containers:
+        - name: secops-exporter
+          image: local/secops-exporter:latest
+          imagePullPolicy: Never
+          env:
+            - name: MOCK_BASE_URL
+              value: "http://mock-secops.simulations.svc.cluster.local:8080"
+            - name: V1_API_TOKEN
+              value: "v1-mock-token-de-teste"
+            - name: XSIAM_API_KEY
+              value: "xsiam-mock-key-de-teste"
+            - name: XSIAM_API_KEY_ID
+              value: "1"
+            - name: EXPORTER_PORT
+              value: "9120"
+            - name: SCRAPE_INTERVAL
+              value: "30"
+          ports:
+            - containerPort: 9120
+              name: metrics
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-coleta-secops
+  namespace: applications
+spec:
+  type: NodePort
+  selector:
+    app: api-coleta-secops
+  ports:
+    - port: 9120
+      targetPort: 9120
+      nodePort: 30920
+      name: metrics

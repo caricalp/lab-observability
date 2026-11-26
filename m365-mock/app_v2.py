@@ -13,9 +13,11 @@ Somente biblioteca padrao do Python: a imagem nao precisa de pip install.
 """
 
 import json
+import logging
 import os
 import random
 import re
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -146,19 +148,81 @@ def blobs_no_intervalo(inicio, fim, content_type):
     return blobs
 
 
+# ---------- SIMULACAO DE FALHAS DINAMICAS E PERIODICAS ----------
+DURACAO_CICLO_FALHA_SEG = int(os.environ.get("MOCK_CICLO_FALHA_SEG", "180"))  # 3 minutos por ciclo de rotacao
+
+
+def obter_perfil_falhas_periodicas(momento_ref=None):
+    """Determina dinamicamente e de forma periodica quais paises apresentam taxa de falha >= 5%.
+    
+    Regras:
+      - Nunca todos os paises falham ao mesmo tempo (maximo 5 de 33 paises).
+      - Nunca todos os paises estao normais ao mesmo tempo (minimo 2 paises afetados).
+      - Paises afetados no ciclo apresentam taxa de falha entre 25% e 75% (garantindo >= 5%).
+      - Paises normais mantem operacao estavel (taxa residual <= 1%).
+      - Rotacao pseudo-aleatoria periodica baseada na janela de tempo, mantendo
+        coerencia total entre chamadas de auditoria (Loki) e Graph SignIns.
+    """
+    if momento_ref is None:
+        ts = time.time()
+    elif isinstance(momento_ref, datetime):
+        ts = momento_ref.timestamp()
+    else:
+        ts = float(momento_ref)
+
+    ciclo_id = int(ts // DURACAO_CICLO_FALHA_SEG)
+    rng_ciclo = random.Random(ciclo_id)
+
+    todos_paises = [p[1] for p in PAISES_CONFIG]
+    total_paises = len(todos_paises)
+
+    # Sorteia entre 2 e 5 paises afetados para o ciclo
+    qtd_afetados = rng_ciclo.randint(2, min(5, total_paises - 1))
+    paises_afetados = set(rng_ciclo.sample(todos_paises, qtd_afetados))
+
+    taxas = {}
+    for p in todos_paises:
+        if p in paises_afetados:
+            # Taxa de falha elevada no pais afetado (entre 25% e 75%, >= 5%)
+            taxas[p] = rng_ciclo.uniform(0.25, 0.75)
+        else:
+            # Taxa residual comum de erro (1% apenas)
+            taxas[p] = 0.01
+
+    return paises_afetados, taxas, ciclo_id
+
+
 def eventos_do_blob(blob_id):
-    """Eventos de autenticacao no formato da Management Activity API com distribuicao global variada."""
+    """Eventos de autenticacao no formato da Management Activity API com distribuicao global variada e falhas dinamicas."""
     marca = blob_id.replace("blob-", "")
     try:
         base = datetime.strptime(marca, "%Y%m%d%H%M").replace(tzinfo=timezone.utc)
     except ValueError:
         base = datetime.now(timezone.utc)
 
+    paises_afetados, taxas_falha, ciclo_id = obter_perfil_falhas_periodicas(base)
+
     eventos = []
     sorteados = sortear_origens(EVENTOS_POR_BLOB)
 
     for i, geo in enumerate(sorteados):
-        falhou = (i % 5 == 0)
+        country_code = geo["country"]
+        taxa = taxas_falha.get(country_code, 0.01)
+
+        # Avaliacao deterministica por evento para manter idempotencia do blob
+        rng_ev = random.Random(f"{blob_id}-{ciclo_id}-{i}-{country_code}")
+        falhou = (rng_ev.random() < taxa)
+
+        if falhou:
+            if country_code in paises_afetados and (i % 2 == 0):
+                error_number = "53003"  # Acesso Condicional
+            elif i % 5 == 0:
+                error_number = "50053"  # Conta bloqueada
+            else:
+                error_number = "50126"  # Credencial incorreta
+        else:
+            error_number = "0"
+
         momento = base + timedelta(seconds=i * 3)
 
         eventos.append({
@@ -178,10 +242,10 @@ def eventos_do_blob(blob_id):
             "Longitude": geo["lon"],
             "UserId": USUARIOS_MOCK[i % len(USUARIOS_MOCK)],
             "ExtendedProperties": [
-                {"Name": "ResultStatusDetail", "Value": "Redirect"},
+                {"Name": "ResultStatusDetail", "Value": "ConditionalAccessBlocked" if error_number == "53003" else "Redirect"},
                 {"Name": "UserAgent", "Value": "Mozilla/5.0"}
             ],
-            "ErrorNumber": "50126" if falhou else "0"
+            "ErrorNumber": error_number
         })
     return eventos
 
@@ -192,26 +256,40 @@ def eventos_graph_signins():
     if estado["cenario"] == "vazio":
         return {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#auditLogs/signIns", "value": []}
 
-    base = janela_de(datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)
+    base = janela_de(now)
     marca = base.strftime("%Y%m%d%H%M")
-    # Gera 25 eventos por janela de 5 min para a demonstracao do Graph SignIns
-    sorteados = sortear_origens(25)
+    paises_afetados, taxas_falha, ciclo_id = obter_perfil_falhas_periodicas(now)
+
+    # Gera 30 eventos por ciclo para representacao no Graph SignIns
+    sorteados = sortear_origens(30)
     registros = []
 
     for i, geo in enumerate(sorteados):
-        # Paises com alto indice de ataque simulam maior taxa de bloqueio (erro 50126 ou 53003 Conditional Access)
-        if geo["country"] in ["RU", "CN", "KP", "VN", "NG"]:
-            falhou = (i % 2 == 0)
-            cod_erro = 53003 if (i % 4 == 0) else 50126
-        else:
-            falhou = (i % 5 == 0)
-            cod_erro = 50126
+        country_code = geo["country"]
+        taxa = taxas_falha.get(country_code, 0.01)
 
-        error_code = cod_erro if falhou else 0
-        momento = base + timedelta(seconds=i * 5)
+        rng_ev = random.Random(f"graph-{marca}-{ciclo_id}-{i}-{country_code}")
+        falhou = (rng_ev.random() < taxa)
+
+        if falhou:
+            if country_code in paises_afetados and (i % 2 == 0):
+                error_code = 53003
+                failure_reason = "Access has been blocked by Conditional Access policies."
+            elif i % 5 == 0:
+                error_code = 50053
+                failure_reason = "The account is locked, you've tried to sign in too many times with an incorrect user ID or password."
+            else:
+                error_code = 50126
+                failure_reason = "Invalid username or password."
+        else:
+            error_code = 0
+            failure_reason = "Success"
+
+        momento = base + timedelta(seconds=i * 4)
 
         registros.append({
-            "id": str(uuid.uuid5(uuid.NAMESPACE_URL, "graph-signin-%s-%d" % (marca, i))),
+            "id": str(uuid.uuid5(uuid.NAMESPACE_URL, "graph-signin-%s-%d-%d" % (marca, ciclo_id, i))),
             "createdDateTime": momento.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "userPrincipalName": USUARIOS_MOCK[i % len(USUARIOS_MOCK)],
             "appDisplayName": "Office 365 Exchange Online",
@@ -220,10 +298,7 @@ def eventos_graph_signins():
             "conditionalAccessStatus": "failure" if error_code == 53003 else "success",
             "status": {
                 "errorCode": error_code,
-                "failureReason": "Success" if error_code == 0 else (
-                    "Access has been blocked by Conditional Access policies." if error_code == 53003
-                    else "Invalid username or password."
-                )
+                "failureReason": failure_reason
             },
             "location": {
                 "city": geo["city"],

@@ -1,0 +1,14 @@
+# Sobe o mock das APIs do Trend Micro Vision One e Palo Alto Cortex XSIAM.
+# O coletor e o Alloy rodam na maquina ou no cluster.
+services:
+  mock-secops:
+    build: ./mock-api
+    container_name: secops-mock
+    ports:
+      - "8081:8080"
+    environment:
+      MOCK_PORT: "8080"
+      V1_API_TOKEN: v1-mock-token-de-teste
+      XSIAM_API_KEY: xsiam-mock-key-de-teste
+      XSIAM_API_KEY_ID: "1"
+    restart: unless-stopped
