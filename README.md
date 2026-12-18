@@ -50,6 +50,7 @@ K3S CLUSTER
         ├── Pod: mock-akamai                (Simulação CDN Akamai | Porta 8080)
         ├── Pod: mock-m365                  (Simulação Microsoft 365 com GeoIP & Falhas Dinâmicas | Porta 8080)
         ├── Pod: mock-secops                (Simulação Trend Micro Vision One & Palo Alto Cortex XSIAM | Porta 8080)
+        ├── Pod: gta-banks-simulator        (Simulador Bancário GTA -> PostgreSQL bancos_gta)
         └── Pod: traffic-generator          (Worker contínuo de simulação de carga e spikes)
 ```
 
@@ -120,7 +121,8 @@ lab-cloud/
 │   ├── 06-observability-alloy.yaml  # Grafana Alloy (Loki Cloud + OTLP Gateway)
 │   ├── 07-grafana-pdc.yaml          # Deployment do Grafana PDC Agent
 │   ├── 08-antigravity-exporter.yaml # Exporter OTLP & Prometheus para Antigravity
-│   └── 09-secops.yaml               # Mock & Exporter SecOps (Vision One & Cortex XSIAM)
+│   ├── 09-secops.yaml               # Mock & Exporter SecOps (Vision One & Cortex XSIAM)
+│   └── 10-gta-banks.yaml            # Simulador Bancário GTA (Maze, Fleeca, Union -> PostgreSQL)
 ├── app/                             # Código-fonte da Custom API Flask
 ├── antigravity-exporter/            # Coletor de telemetria e tokens da Antigravity
 ├── m365-exporter/                   # Coletor de métricas e auditoria do M365 (v1 e v2)

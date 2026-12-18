@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gta-banks-simulator
+  namespace: simulations
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gta-banks-simulator
+  template:
+    metadata:
+      labels:
+        app: gta-banks-simulator
+    spec:
+      containers:
+        - name: gta-banks-simulator
+          image: local/gta-banks-simulator:latest
+          imagePullPolicy: Never
+          env:
+            - name: DB_HOST
+              value: "postgresql.database.svc.cluster.local"
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: "bancos_gta"
+            - name: DB_USER
+              value: "zabbix"
+            - name: DB_PASS
+              value: "<POSTGRES_PASSWORD>"
+            - name: BACKFILL_HOURS
+              value: "2"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 192Mi
