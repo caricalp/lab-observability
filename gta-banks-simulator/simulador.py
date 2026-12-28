@@ -2,7 +2,7 @@
 """
 ╔══════════════════════════════════════════════════════════════╗
 ║         SIMULADOR DE TRANSAÇÕES BANCÁRIAS — CARICA          ║
-║  Maze Bank | Fleeca Bank | Union Depository                  ║
+║  Shorefront | Fleeca Bank | Lombank (GTA 6)                  ║
 ╠══════════════════════════════════════════════════════════════╣
 ║  Ciclos de erro:                                             ║
 ║  • 4xx → a cada 35 min, dura 1-12 min (oscila com 2xx)      ║
@@ -36,7 +36,7 @@ DB_PASS = os.getenv("DB_PASS", "<POSTGRES_PASSWORD>")
 BACKFILL_HOURS = int(os.getenv("BACKFILL_HOURS", "2"))
 
 # ─── Configuração da Simulação ─────────────────────────────────
-BANKS    = ["Mazebank", "Fleecabank", "UnionDepository"]
+BANKS    = ["Shorefront", "Fleecabank", "Lombank"]
 METHODS  = ["pagamento", "transferencia", "pix", "ted", "doc"]
 ENDPOINT = "/api/pagamentos"
 CODES_2XX = [200, 200, 200, 200, 201, 204]   # peso maior no 200

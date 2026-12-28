@@ -122,7 +122,7 @@ lab-cloud/
 │   ├── 07-grafana-pdc.yaml          # Deployment do Grafana PDC Agent
 │   ├── 08-antigravity-exporter.yaml # Exporter OTLP & Prometheus para Antigravity
 │   ├── 09-secops.yaml               # Mock & Exporter SecOps (Vision One & Cortex XSIAM)
-│   └── 10-gta-banks.yaml            # Simulador Bancário GTA (Maze, Fleeca, Union -> PostgreSQL)
+│   └── 10-gta-banks.yaml            # Simulador Bancário GTA (Shorefront, Fleecabank, Lombank -> PostgreSQL)
 ├── app/                             # Código-fonte da Custom API Flask
 ├── antigravity-exporter/            # Coletor de telemetria e tokens da Antigravity
 ├── m365-exporter/                   # Coletor de métricas e auditoria do M365 (v1 e v2)
