@@ -58,6 +58,8 @@ spec:
       labels:
         app: loki
     spec:
+      nodeSelector:
+        kubernetes.io/hostname: container
       containers:
         - name: loki
           image: grafana/loki:latest

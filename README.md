@@ -27,7 +27,8 @@ K3S CLUSTER
     │   ├── Pod: grafana                    (Dashboards locais OSS | Porta 3000 - NodePort 30300)
     │   ├── Pod: zabbix-server              (Servidor Zabbix | Porta 10051 - NodePort 30051)
     │   ├── Pod: zabbix-web                 (Frontend Zabbix | Porta 8080 - NodePort 30080)
-    │   └── Pod: zabbix-agent               (DaemonSet no Host | Porta 10050)
+    │   ├── Pod: zabbix-agent               (DaemonSet em todos os Nodes | Porta 10050)
+│   └── Pod: kube-state-metrics         (Saúde de Pods, Deployments & Nodes K8s | Porta 8080)
     │
     ├── NAMESPACE: database
     │   ├── Pod: postgresql                 (Porta 5432 - ClusterIP)
@@ -42,7 +43,7 @@ K3S CLUSTER
     │
     ├── NAMESPACE: applications
     │   ├── Pod: api-flask                  (Microsserviço com rotas e métricas | Porta 5000 / NodePort 30500)
-    │   ├── Pod: api-coleta                 (Akamai Exporter | Porta 9110 / NodePort 30911)
+    │   ├── Pod: api-coleta-akamai          (Akamai Exporter | Porta 9110 / NodePort 30911)
     │   ├── Pod: api-coleta-m365            (M365 Exporter & Auditoria | Porta 9115 / NodePort 30915)
     │   └── Pod: api-coleta-secops          (Vision One & Cortex XSIAM Exporter | Porta 9120 / NodePort 30920)
     │
@@ -122,7 +123,8 @@ lab-cloud/
 │   ├── 07-grafana-pdc.yaml          # Deployment do Grafana PDC Agent
 │   ├── 08-antigravity-exporter.yaml # Exporter OTLP & Prometheus para Antigravity
 │   ├── 09-secops.yaml               # Mock & Exporter SecOps (Vision One & Cortex XSIAM)
-│   └── 10-gta-banks.yaml            # Simulador Bancário GTA (Shorefront, Fleecabank, Lombank -> PostgreSQL)
+│   ├── 10-gta-banks.yaml            # Simulador Bancário GTA (Shorefront, Fleecabank, Lombank -> PostgreSQL)
+│   └── 11-kube-state-metrics.yaml   # Métricas de saúde de Cluster & Multi-Node (Kube-State-Metrics)
 ├── app/                             # Código-fonte da Custom API Flask
 ├── antigravity-exporter/            # Coletor de telemetria e tokens da Antigravity
 ├── m365-exporter/                   # Coletor de métricas e auditoria do M365 (v1 e v2)

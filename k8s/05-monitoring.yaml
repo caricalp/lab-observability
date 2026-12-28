@@ -25,6 +25,9 @@ data:
       - job_name: 'prometheus'
         static_configs:
           - targets: ['localhost:9090']
+      - job_name: 'kube-state-metrics'
+        static_configs:
+          - targets: ['kube-state-metrics.monitoring.svc.cluster.local:8080']
 
       - job_name: 'api-flask'
         static_configs:
@@ -32,7 +35,7 @@ data:
 
       - job_name: 'api-coleta-akamai'
         static_configs:
-          - targets: ['api-coleta.applications.svc.cluster.local:9110']
+          - targets: ['api-coleta-akamai.applications.svc.cluster.local:9110']
       - job_name: 'api-coleta-m365'
         static_configs:
           - targets: ['api-coleta-m365.applications.svc.cluster.local:9115']
@@ -58,6 +61,8 @@ spec:
       labels:
         app: prometheus
     spec:
+      nodeSelector:
+        kubernetes.io/hostname: container
       containers:
         - name: prometheus
           image: prom/prometheus:latest
@@ -124,6 +129,8 @@ spec:
       labels:
         app: grafana
     spec:
+      nodeSelector:
+        kubernetes.io/hostname: container
       containers:
         - name: grafana
           image: grafana/grafana-oss:latest
@@ -132,7 +139,7 @@ spec:
             - name: GF_SECURITY_ADMIN_USER
               value: "admin"
             - name: GF_SECURITY_ADMIN_PASSWORD
-              value: "@Carica98"
+              value: "<GRAFANA_PASSWORD>"
             - name: GF_INSTALL_PLUGINS
               value: "alexanderzobnin-zabbix-app"
           ports:
@@ -186,7 +193,7 @@ spec:
             - name: POSTGRES_USER
               value: "zabbix"
             - name: POSTGRES_PASSWORD
-              value: "@Carica98"
+              value: "<POSTGRES_PASSWORD>"
             - name: POSTGRES_DB
               value: "zabbix"
           ports:
@@ -235,7 +242,7 @@ spec:
             - name: POSTGRES_USER
               value: "zabbix"
             - name: POSTGRES_PASSWORD
-              value: "@Carica98"
+              value: "<POSTGRES_PASSWORD>"
             - name: POSTGRES_DB
               value: "zabbix"
           ports:

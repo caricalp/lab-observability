@@ -57,17 +57,17 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: api-coleta
+  name: api-coleta-akamai
   namespace: applications
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: api-coleta
+      app: api-coleta-akamai
   template:
     metadata:
       labels:
-        app: api-coleta
+        app: api-coleta-akamai
     spec:
       containers:
         - name: akamai-exporter
@@ -100,12 +100,12 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: api-coleta
+  name: api-coleta-akamai
   namespace: applications
 spec:
   type: NodePort
   selector:
-    app: api-coleta
+    app: api-coleta-akamai
   ports:
     - port: 9110
       targetPort: 9110
