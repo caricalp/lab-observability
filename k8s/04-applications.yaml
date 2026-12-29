@@ -15,21 +15,32 @@ spec:
     spec:
       containers:
         - name: api-flask
-          image: local/api-flask:latest
+          image: local/api-flask:v1.1
           imagePullPolicy: Never
           env:
             - name: DB_HOST
               value: "postgresql.database.svc.cluster.local"
             - name: DB_PORT
               value: "5432"
-            - name: DB_NAME
-              value: "zabbix"
-            - name: DB_USER
-              value: "zabbix"
-            - name: DB_PASS
-              value: "zabbix_pwd"
+            - name: ERROR_RATE_500
+              value: "0.002"
+          envFrom:
+            - secretRef:
+                name: api-flask-db
           ports:
             - containerPort: 5000
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 5000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: 5000
+            initialDelaySeconds: 15
+            periodSeconds: 20
           resources:
             requests:
               cpu: 100m
@@ -37,7 +48,6 @@ spec:
             limits:
               cpu: 500m
               memory: 256Mi
-
 ---
 apiVersion: v1
 kind: Service
@@ -52,7 +62,6 @@ spec:
     - port: 5000
       targetPort: 5000
       nodePort: 30500
-
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -88,6 +97,18 @@ spec:
               value: "30"
           ports:
             - containerPort: 9110
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 9110
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: 9110
+            initialDelaySeconds: 15
+            periodSeconds: 30
           resources:
             requests:
               cpu: 50m
@@ -95,7 +116,6 @@ spec:
             limits:
               cpu: 250m
               memory: 128Mi
-
 ---
 apiVersion: v1
 kind: Service
@@ -110,7 +130,6 @@ spec:
     - port: 9110
       targetPort: 9110
       nodePort: 30911
-
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -146,6 +165,18 @@ spec:
               value: "9115"
           ports:
             - containerPort: 9115
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 9115
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: 9115
+            initialDelaySeconds: 15
+            periodSeconds: 30
           resources:
             requests:
               cpu: 50m
@@ -153,7 +184,6 @@ spec:
             limits:
               cpu: 250m
               memory: 128Mi
-
 ---
 apiVersion: v1
 kind: Service

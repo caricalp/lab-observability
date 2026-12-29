@@ -21,9 +21,10 @@ app = Flask(__name__)
 # Configuração de conexão com o serviço PostgreSQL
 DB_HOST = os.getenv("DB_HOST", "postgres")
 DB_PORT = os.getenv("DB_PORT", "5432")
-DB_NAME = os.getenv("DB_NAME", "zabbix")
-DB_USER = os.getenv("DB_USER", "zabbix")
-DB_PASSWORD = os.getenv("DB_PASSWORD", "@Carica98")
+DB_NAME = os.getenv("DB_NAME", "api_pedidos_db")
+DB_USER = os.getenv("DB_USER", "api_flask")
+DB_PASSWORD = os.getenv("DB_PASSWORD") or os.getenv("DB_PASS", "")
+ERROR_RATE_500 = float(os.getenv("ERROR_RATE_500", "0.002"))
 
 HTTP_REQUESTS_TOTAL = Counter(
     'http_requests_total',
@@ -102,8 +103,8 @@ def get_pedidos():
         logger.error(f"Falha de conexão com PostgreSQL em /api/pedidos: {e} - Latência: {duration:.3f}s - Código: 500")
         return jsonify({"erro": "falha ao consultar banco de dados", "detalhe": str(e)}), 500
 
-    # 10% de chance de falha interna simulada
-    if random.random() < 0.10:
+    # Taxa configuravel de falha interna simulada (padrao 0.2% via ERROR_RATE_500)
+    if random.random() < ERROR_RATE_500:
         duration = time.time() - start_time
         HTTP_REQUESTS_TOTAL.labels(method='GET', endpoint='/api/pedidos', status='500').inc()
         HTTP_REQUEST_DURATION_SECONDS.labels(endpoint='/api/pedidos').observe(duration)

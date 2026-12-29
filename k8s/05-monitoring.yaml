@@ -20,7 +20,8 @@ data:
     global:
       scrape_interval: 15s
       evaluation_interval: 15s
-
+    rule_files:
+      - /etc/prometheus/slo-rules.yml
     scrape_configs:
       - job_name: 'prometheus'
         static_configs:
@@ -28,11 +29,9 @@ data:
       - job_name: 'kube-state-metrics'
         static_configs:
           - targets: ['kube-state-metrics.monitoring.svc.cluster.local:8080']
-
       - job_name: 'api-flask'
         static_configs:
           - targets: ['api-flask.applications.svc.cluster.local:5000']
-
       - job_name: 'api-coleta-akamai'
         static_configs:
           - targets: ['api-coleta-akamai.applications.svc.cluster.local:9110']
@@ -45,6 +44,56 @@ data:
       - job_name: 'antigravity-telemetry'
         static_configs:
           - targets: ['antigravity-exporter.observability.svc.cluster.local:9125']
+  slo-rules.yml: |
+    # SLO: 99% das requisicoes da api-flask sem erro 5xx em 30 dias (error budget = 1%)
+    groups:
+      - name: slo-api-flask
+        rules:
+          - record: job:slo_errors:ratio_rate5m
+            expr: |
+              (sum by (job) (rate(http_requests_total{job="api-flask",status=~"5.."}[5m]))
+                or sum by (job) (rate(http_requests_total{job="api-flask"}[5m])) * 0)
+              /
+              sum by (job) (rate(http_requests_total{job="api-flask"}[5m]))
+          - record: job:slo_errors:ratio_rate30m
+            expr: |
+              (sum by (job) (rate(http_requests_total{job="api-flask",status=~"5.."}[30m]))
+                or sum by (job) (rate(http_requests_total{job="api-flask"}[30m])) * 0)
+              /
+              sum by (job) (rate(http_requests_total{job="api-flask"}[30m]))
+          - record: job:slo_errors:ratio_rate1h
+            expr: |
+              (sum by (job) (rate(http_requests_total{job="api-flask",status=~"5.."}[1h]))
+                or sum by (job) (rate(http_requests_total{job="api-flask"}[1h])) * 0)
+              /
+              sum by (job) (rate(http_requests_total{job="api-flask"}[1h]))
+          - record: job:slo_errors:ratio_rate6h
+            expr: |
+              (sum by (job) (rate(http_requests_total{job="api-flask",status=~"5.."}[6h]))
+                or sum by (job) (rate(http_requests_total{job="api-flask"}[6h])) * 0)
+              /
+              sum by (job) (rate(http_requests_total{job="api-flask"}[6h]))
+          - alert: ApiFlaskQueimaRapidaDoBudget
+            expr: job:slo_errors:ratio_rate1h > (14.4 * 0.01) and job:slo_errors:ratio_rate5m > (14.4 * 0.01)
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "api-flask queimando o error budget 14,4x mais rapido que o permitido"
+          - alert: ApiFlaskQueimaLentaDoBudget
+            expr: job:slo_errors:ratio_rate6h > (6 * 0.01) and job:slo_errors:ratio_rate30m > (6 * 0.01)
+            for: 15m
+            labels:
+              severity: warning
+            annotations:
+              summary: "api-flask queimando o error budget 6x mais rapido que o permitido"
+          - alert: ApiFlaskForaDoAr
+            expr: up{job="api-flask"} == 0 or absent(up{job="api-flask"})
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Prometheus nao consegue coletar a api-flask"
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -53,6 +102,8 @@ metadata:
   namespace: monitoring
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: prometheus
@@ -65,15 +116,35 @@ spec:
         kubernetes.io/hostname: container
       containers:
         - name: prometheus
-          image: prom/prometheus:latest
+          image: prom/prometheus:v3.17.0
           imagePullPolicy: IfNotPresent
           args:
             - '--config.file=/etc/prometheus/prometheus.yml'
             - '--storage.tsdb.path=/prometheus'
             - '--storage.tsdb.retention.time=15d'
+            - '--storage.tsdb.retention.size=4GB'
           ports:
             - containerPort: 9090
               name: http
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9090
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: 9090
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 768Mi
           volumeMounts:
             - name: config
               mountPath: /etc/prometheus
@@ -121,6 +192,8 @@ metadata:
   namespace: monitoring
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: grafana
@@ -133,18 +206,40 @@ spec:
         kubernetes.io/hostname: container
       containers:
         - name: grafana
-          image: grafana/grafana-oss:latest
+          image: grafana/grafana:13.0.2
           imagePullPolicy: IfNotPresent
           env:
             - name: GF_SECURITY_ADMIN_USER
               value: "admin"
             - name: GF_SECURITY_ADMIN_PASSWORD
-              value: "<GRAFANA_PASSWORD>"
+              valueFrom:
+                secretKeyRef:
+                  name: monitoring-credentials
+                  key: GF_SECURITY_ADMIN_PASSWORD
             - name: GF_INSTALL_PLUGINS
               value: "alexanderzobnin-zabbix-app"
           ports:
             - containerPort: 3000
               name: http
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
           volumeMounts:
             - name: storage
               mountPath: /var/lib/grafana
@@ -193,12 +288,32 @@ spec:
             - name: POSTGRES_USER
               value: "zabbix"
             - name: POSTGRES_PASSWORD
-              value: "<POSTGRES_PASSWORD>"
+              valueFrom:
+                secretKeyRef:
+                  name: monitoring-credentials
+                  key: POSTGRES_PASSWORD
             - name: POSTGRES_DB
               value: "zabbix"
           ports:
             - containerPort: 10051
               name: trapper
+          readinessProbe:
+            tcpSocket:
+              port: 10051
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          livenessProbe:
+            tcpSocket:
+              port: 10051
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
 ---
 apiVersion: v1
 kind: Service
@@ -242,12 +357,34 @@ spec:
             - name: POSTGRES_USER
               value: "zabbix"
             - name: POSTGRES_PASSWORD
-              value: "<POSTGRES_PASSWORD>"
+              valueFrom:
+                secretKeyRef:
+                  name: monitoring-credentials
+                  key: POSTGRES_PASSWORD
             - name: POSTGRES_DB
               value: "zabbix"
           ports:
             - containerPort: 8080
               name: http
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 400m
+              memory: 384Mi
 ---
 apiVersion: v1
 kind: Service
